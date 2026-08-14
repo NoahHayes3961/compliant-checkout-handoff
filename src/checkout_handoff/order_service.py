@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
+import re
+from typing import Protocol
 
-from openai import OpenAI
-from pydantic import BaseModel, Field
+class OpenAIClient(Protocol):
+    chat: object
+    embeddings: object
 
 
 class FulfillmentState(StrEnum):
@@ -13,38 +17,58 @@ class FulfillmentState(StrEnum):
     READY = "ready"
 
 
-class CheckoutRequest(BaseModel):
-    order_id: str = Field(min_length=1)
-    customer_name: str = Field(min_length=1)
-    email: str = Field(min_length=3)
-    item_name: str = Field(min_length=1)
-    quantity: int = Field(gt=0)
-    unit_price: Decimal = Field(gt=0)
-    currency: str = Field(pattern=r"^[A-Z]{3}$")
+@dataclass
+class CheckoutRequest:
+    order_id: str
+    customer_name: str
+    email: str
+    item_name: str
+    quantity: int
+    unit_price: Decimal
+    currency: str
     payment_authorized: bool
     shipping_address_verified: bool
 
+    def __post_init__(self) -> None:
+        if not self.order_id or not self.customer_name or not self.item_name:
+            raise ValueError("Order, customer, and item names must not be empty")
+        if len(self.email) < 3:
+            raise ValueError("Email must contain at least three characters")
+        if self.quantity <= 0 or self.unit_price <= 0:
+            raise ValueError("Quantity and unit price must be positive")
+        if not re.fullmatch(r"[A-Z]{3}", self.currency):
+            raise ValueError("Currency must be a three-letter uppercase code")
 
-class Receipt(BaseModel):
+
+@dataclass
+class Receipt:
     receipt_id: str
     order_id: str
     total: Decimal
     currency: str
 
 
-class CustomerOrderUpdate(BaseModel):
+@dataclass
+class CustomerOrderUpdate:
     state: FulfillmentState
     message: str
     embedding: list[float]
 
 
-class CheckoutResult(BaseModel):
+@dataclass
+class CheckoutResult:
     receipt: Receipt
     update: CustomerOrderUpdate
 
+    def model_dump(self, *, mode: str = "python") -> dict:
+        result = asdict(self)
+        if mode == "json":
+            result["receipt"]["total"] = str(result["receipt"]["total"])
+        return result
+
 
 class OrderService:
-    def __init__(self, ai: OpenAI) -> None:
+    def __init__(self, ai: OpenAIClient) -> None:
         self.ai = ai
 
     def process(self, request: CheckoutRequest) -> CheckoutResult:

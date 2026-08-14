@@ -16,7 +16,7 @@ def main() -> None:
     request = CheckoutRequest(
         order_id="ord_2026_0812_001",
         customer_name="Rina Chen",
-        email="rina@example.com",
+        email="chenhua@changba.com",
         item_name="hardware security key",
         quantity=2,
         unit_price=Decimal("49.00"),
